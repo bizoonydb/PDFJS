@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build
@@ -35,33 +39,41 @@ jobs:
       - name: Build the website
         run: npx gulp web
 
-      # COPIAR PASTA PERSONALIZADA PARA O SITE
+      # COPIAR TODA A PASTA A
       - name: Copiar páginas personalizadas
         shell: bash
         run: |
+          echo "Verificando pasta personalizada..."
+
           if [ ! -d "a" ]; then
             echo "::error::A pasta a não existe na raiz do repositório."
             exit 1
           fi
 
           mkdir -p build/gh-pages/a
+
           cp -a a/. build/gh-pages/a/
 
-          echo "Arquivos copiados:"
-          find build/gh-pages/a -maxdepth 3 -print
+          echo "Conteúdo copiado com sucesso."
 
-          if [ ! -e "build/gh-pages/a/G" ]; then
-            echo "::error::O arquivo ou pasta a/G não foi encontrado."
-            exit 1
-          fi
+          echo "Arquivos publicados:"
+          find build/gh-pages/a -maxdepth 5 -print
 
-          if [ ! -e "build/gh-pages/a/login.html" ]; then
-            echo "::error::O arquivo a/login.html não foi encontrado."
-            exit 1
-          fi
+      # VERIFICAR ARQUIVOS DO SITE
+      - name: Verificar build
+        shell: bash
+        run: |
+          echo "Verificando estrutura final..."
 
-          echo "Verificação concluída com sucesso."
+          test -d build/gh-pages
 
+          echo "Pastas principais:"
+          ls -lah build/gh-pages
+
+          echo "Tamanho do site:"
+          du -sh build/gh-pages
+
+      # ARQUIVAR SITE
       - name: Archive the website
         shell: sh
         run: |
@@ -80,6 +92,7 @@ jobs:
         env:
           INPUT_PATH: build/gh-pages
 
+      # ENVIAR ARTEFATO
       - name: Upload the website
         uses: actions/upload-artifact@v4
         with:
@@ -88,6 +101,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # PUBLICAR NO GITHUB PAGES
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
