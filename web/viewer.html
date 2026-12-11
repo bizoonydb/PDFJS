@@ -456,59 +456,51 @@ body {
     DIGITAL BOARD — ESQUEMAS DIGITALIZADOS
 </div>
 
+
 <script>
 (function () {
-
     "use strict";
 
     const VIEWER_URL =
         "https://bizoonydb.github.io/sumatrapdfdb/viewer.html";
 
-    const params = new URLSearchParams(
-        window.location.search
-    );
-
+    const params = new URLSearchParams(window.location.search);
     const fileURL = params.get("file");
 
-    const loadingScreen =
-        document.getElementById("loadingScreen");
-
-    const errorScreen =
-        document.getElementById("errorScreen");
-
-    // VERIFICA SE EXISTE UMA URL DE ARQUIVO
+    const loadingScreen = document.getElementById("loadingScreen");
+    const errorScreen = document.getElementById("errorScreen");
+    const status = document.querySelector(".status");
 
     if (!fileURL || !fileURL.trim()) {
-
         loadingScreen.style.display = "none";
         errorScreen.style.display = "block";
-
         document.title = "404 - Digital Board";
-
         return;
     }
 
-    // MONTA O ENDEREÇO DO SUMATRA
+    // Monta o destino sem perder a URL original do arquivo
+    const destination = VIEWER_URL +
+        "?file=" + encodeURIComponent(fileURL.trim());
 
-    const destination = new URL(VIEWER_URL);
+    // Evita executar o redirecionamento mais de uma vez
+    let redirected = false;
 
-    destination.searchParams.set("file", fileURL);
+    function redirectToViewer() {
+        if (redirected) return;
+        redirected = true;
 
-    // AGUARDA NO MÍNIMO 2 SEGUNDOS
+        status.textContent = "OPENING SUMATRA VIEWER...";
 
-    setTimeout(function () {
+        // Navega na mesma janela
+        window.location.assign(destination);
+    }
 
-        document.querySelector(".status").textContent =
-            "OPENING VIEWER...";
-
-        // REDIRECIONA A JANELA PRINCIPAL DO ELECTRON
-
-        window.location.href = destination.toString();
-
-    }, 2000);
+    // Aguarda pelo menos 2 segundos
+    window.setTimeout(redirectToViewer, 2000);
 
 })();
 </script>
+
 
 </body>
 </html>
