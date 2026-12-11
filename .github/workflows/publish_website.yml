@@ -18,10 +18,6 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
 
-    strategy:
-      matrix:
-        node-version: [lts/*]
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,68 +27,70 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: lts/*
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Build the website
+      - name: Build PDF.js
         run: npx gulp web
 
-      # COPIAR TODA A PASTA A
-      - name: Copiar páginas personalizadas
+      - name: Preserve Digital Board folders
         shell: bash
         run: |
-          echo "Verificando pasta personalizada..."
+          set -e
 
-          if [ ! -d "a" ]; then
-            echo "::error::A pasta a não existe na raiz do repositório."
-            exit 1
-          fi
+          OUTPUT="build/gh-pages"
 
-          mkdir -p build/gh-pages/a
+          mkdir -p "$OUTPUT"
 
-          cp -a a/. build/gh-pages/a/
-
-          echo "Conteúdo copiado com sucesso."
-
-          echo "Arquivos publicados:"
-          find build/gh-pages/a -maxdepth 5 -print
-
-      # VERIFICAR ARQUIVOS DO SITE
-      - name: Verificar build
-        shell: bash
-        run: |
-          echo "Verificando estrutura final..."
-
-          test -d build/gh-pages
-
-          echo "Pastas principais:"
-          ls -lah build/gh-pages
-
-          echo "Tamanho do site:"
-          du -sh build/gh-pages
-
-      # ARQUIVAR SITE
-      - name: Archive the website
-        shell: sh
-        run: |
-          chmod -c -R +rX "$INPUT_PATH" | while read line; do
-            echo "::warning title=Invalid file permissions automatically fixed::$line"
+          # Copia as pastas personalizadas sem substituir
+          # arquivos que já foram gerados pelo PDF.js.
+          for DIR in a cifra db HANDSVIEW PCnot; do
+            if [ -d "$DIR" ]; then
+              echo "Preservando pasta: $DIR"
+              mkdir -p "$OUTPUT/$DIR"
+              rsync -a --ignore-existing "$DIR/" "$OUTPUT/$DIR/"
+            else
+              echo "::error::Pasta não encontrada: $DIR"
+              exit 1
+            fi
           done
 
+          # Preserva os arquivos personalizados de build,
+          # mantendo o caminho original /build/.
+          if [ -d "build" ]; then
+            echo "Preservando arquivos personalizados de build"
+            mkdir -p "$OUTPUT/build"
+            rsync -a --ignore-existing \
+              --exclude='gh-pages/' \
+              build/ "$OUTPUT/build/"
+          fi
+
+          # Mantém o arquivo .nojekyll, se existir.
+          if [ -f ".nojekyll" ]; then
+            cp -f .nojekyll "$OUTPUT/.nojekyll"
+          fi
+
+          echo "Conteúdo publicado:"
+          find "$OUTPUT" -maxdepth 2 -type d | sort
+
+      - name: Archive the website
+        shell: bash
+        run: |
+          INPUT_PATH="build/gh-pages"
+
+          chmod -c -R +rX "$INPUT_PATH" || true
+
           tar \
-            --dereference --hard-dereference \
+            --dereference \
+            --hard-dereference \
             --directory "$INPUT_PATH" \
             -cvf "$RUNNER_TEMP/website.tar" \
             --exclude=.git \
             --exclude=.github \
             .
 
-        env:
-          INPUT_PATH: build/gh-pages
-
-      # ENVIAR ARTEFATO
       - name: Upload the website
         uses: actions/upload-artifact@v4
         with:
@@ -101,7 +99,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # PUBLICAR NO GITHUB PAGES
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
