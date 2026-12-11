@@ -24,7 +24,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Use Node.js
+      - name: Configure Node.js
         uses: actions/setup-node@v4
         with:
           node-version: lts/*
@@ -32,10 +32,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build PDF.js
+      - name: Build PDF.js viewer
         run: npx gulp web
 
-      - name: Preserve Digital Board folders
+      - name: Build PDF.js library and worker
+        run: npx gulp generic
+
+      - name: Preserve Digital Board files and fix PDF.js paths
         shell: bash
         run: |
           set -e
@@ -44,38 +47,83 @@ jobs:
 
           mkdir -p "$OUTPUT"
 
-          # Copia as pastas personalizadas sem substituir
-          # arquivos que já foram gerados pelo PDF.js.
+          # Preservar pastas personalizadas
           for DIR in a cifra db HANDSVIEW PCnot; do
-            if [ -d "$DIR" ]; then
-              echo "Preservando pasta: $DIR"
-              mkdir -p "$OUTPUT/$DIR"
-              rsync -a --ignore-existing "$DIR/" "$OUTPUT/$DIR/"
-            else
+            if [ ! -d "$DIR" ]; then
               echo "::error::Pasta não encontrada: $DIR"
               exit 1
             fi
+
+            mkdir -p "$OUTPUT/$DIR"
+            rsync -a "$DIR/" "$OUTPUT/$DIR/"
           done
 
-          # Preserva os arquivos personalizados de build,
-          # mantendo o caminho original /build/.
-          if [ -d "build" ]; then
-            echo "Preservando arquivos personalizados de build"
-            mkdir -p "$OUTPUT/build"
-            rsync -a --ignore-existing \
-              --exclude='gh-pages/' \
-              build/ "$OUTPUT/build/"
+          # Preservar os arquivos personalizados de /build
+          # sem copiar as pastas temporárias de compilação.
+          mkdir -p "$OUTPUT/build"
+
+          rsync -a --ignore-existing \
+            --exclude='gh-pages/' \
+            --exclude='generic/' \
+            --exclude='generic-legacy/' \
+            --exclude='tmp/' \
+            build/ "$OUTPUT/build/"
+
+          # Publicar os arquivos oficiais recém-compilados.
+          GENERIC="build/generic/build"
+
+          if [ ! -s "$GENERIC/pdf.mjs" ]; then
+            echo "::error::pdf.mjs não foi gerado"
+            exit 1
           fi
 
-          # Mantém o arquivo .nojekyll, se existir.
+          if [ ! -s "$GENERIC/pdf.worker.mjs" ]; then
+            echo "::error::pdf.worker.mjs não foi gerado"
+            exit 1
+          fi
+
+          rsync -a "$GENERIC/" "$OUTPUT/build/"
+
+          # Criar também o caminho /web/build usado pelos
+          # endereços que apresentaram erro 404.
+          mkdir -p "$OUTPUT/web/build"
+
+          cp -f "$GENERIC/pdf.mjs" "$OUTPUT/web/build/"
+          cp -f "$GENERIC/pdf.worker.mjs" "$OUTPUT/web/build/"
+
+          if [ -f "$GENERIC/pdf.sandbox.mjs" ]; then
+            cp -f "$GENERIC/pdf.sandbox.mjs" "$OUTPUT/web/build/"
+          fi
+
+          # Disponibilizar as imagens também em /web/build/images.
+          if [ -d "$OUTPUT/web/images" ]; then
+            mkdir -p "$OUTPUT/web/build/images"
+            rsync -a "$OUTPUT/web/images/" "$OUTPUT/web/build/images/"
+          fi
+
+          # Verificar os arquivos essenciais antes da publicação.
+          test -s "$OUTPUT/web/viewer.html"
+          test -s "$OUTPUT/build/pdf.mjs"
+          test -s "$OUTPUT/build/pdf.worker.mjs"
+          test -s "$OUTPUT/web/build/pdf.worker.mjs"
+
+          echo "PDF.js e Worker preparados:"
+          ls -lh "$OUTPUT/build/pdf.mjs"
+          ls -lh "$OUTPUT/build/pdf.worker.mjs"
+          ls -lh "$OUTPUT/web/build/pdf.worker.mjs"
+
+          echo "Pastas preservadas:"
+          for DIR in a cifra db HANDSVIEW PCnot; do
+            test -d "$OUTPUT/$DIR"
+            echo "$DIR OK"
+          done
+
+          # Preservar .nojekyll
           if [ -f ".nojekyll" ]; then
             cp -f .nojekyll "$OUTPUT/.nojekyll"
           fi
 
-          echo "Conteúdo publicado:"
-          find "$OUTPUT" -maxdepth 2 -type d | sort
-
-      - name: Archive the website
+      - name: Archive website
         shell: bash
         run: |
           INPUT_PATH="build/gh-pages"
@@ -91,7 +139,7 @@ jobs:
             --exclude=.github \
             .
 
-      - name: Upload the website
+      - name: Upload website
         uses: actions/upload-artifact@v4
         with:
           name: github-pages
@@ -112,5 +160,5 @@ jobs:
       id-token: write
 
     steps:
-      - name: Deploy the website
+      - name: Deploy website
         uses: actions/deploy-pages@v4
