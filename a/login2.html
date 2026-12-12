@@ -774,10 +774,12 @@ function validarCodigoAtivacao(codigo) {
         "DBED0436051": 36525,
         "DBED0001": 1,
         "DBED2123": 100,
+        "DBED3015": 15,
+        "DBED3090": 60,// 2 MESES
         "DBED18751": 37293,
-        "DBED1704": 30,
+        "DBED1704": 30,// 1 MESES
         "DBED17046": 180,  // 6MESES
-        "DBED45891": 100,  // 4 MESES
+        "DBED45891": 70,  // 4 MESES
         "DBED24981": 180,  // 6MESES
         "DBED34851": 180,  // 6MESES
         "DBED24851": 6,  // 2MESES
@@ -887,7 +889,7 @@ function Cadastro() {
             });
 
             if (usuarioValido && new Date(usuarioValido.expirationDate) > new Date()) {
-                window.location.href = 'https://bizoonydb.github.io/PDFJS/a/G.html';
+                window.location.href = 'https://bizoonydb.github.io/base/a/G.html';
             } else if (usuarioValido && new Date(usuarioValido.expirationDate) <= new Date()) {
                 showLoginExpiredMessage();
             } else {
@@ -2462,7 +2464,7 @@ function Cadastro() {
         const expiraEm = new Date(dataExpiracao).getTime();
 
         if (dataAtual < expiraEm) {
-            window.location.href = 'https://bizoonydb.github.io/PDFJS/a/G.html';
+            window.location.href = 'https://bizoonydb.github.io/base/a/G.html';
         } else {
             exibirAlerta();
         }
